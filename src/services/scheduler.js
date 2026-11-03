@@ -3,25 +3,13 @@ const { EmbedBuilder } = require('discord.js');
 const { timezone, guildId } = require('../config');
 const { getAllCredentials, updateStudentState, deleteCredentials } = require('./database');
 const { fetchPlanning } = require('./planningService');
-const { fetchStudentData } = require('./isenApi');
+const { fetchMoodleGrades } = require('./moodleGrades');
+const { getNewNotes, summarizeNotes } = require('./notesService');
 const { buildDailyPlanningEmbed } = require('../utils/embedBuilder');
 const { ensureStudentChannel, deleteStudentChannel } = require('./studentSpace');
 
 function parseJson(value, fallback) {
   try { return JSON.parse(value); } catch { return fallback; }
-}
-
-function gradeKey(grade) {
-  return JSON.stringify([grade.date, grade.code, grade.name, grade.note, grade.teachers]);
-}
-
-function absenceKey(absence) {
-  return JSON.stringify([absence.date, absence.hours, absence.subject, absence.course]);
-}
-
-function isUnexcused(absence) {
-  const reason = String(absence.reason || absence.absenceReason || '').toLowerCase();
-  return reason.includes('injust') || reason.includes('non just') || reason.includes('unexcused');
 }
 
 function wait(milliseconds) {
@@ -31,26 +19,14 @@ function wait(milliseconds) {
 function gradeEmbed(grade) {
   const embed = new EmbedBuilder().setTitle('📝 Nouvelle note').setColor(0x2f855a);
   const details = [
-    ['Matière / évaluation', grade.name || grade.code || 'Non précisée'],
-    ['Note', grade.note || 'Non précisée'],
+    ['Matière / évaluation', `${grade.subject || 'Matière'} — ${grade.assessment || grade.name || grade.code || 'Évaluation'}`],
+    ['Note', `${grade.grade ?? grade.note ?? 'Non précisée'}${grade.max_grade !== null && grade.max_grade !== undefined ? ` / ${grade.max_grade}` : ''}`],
     ['Date', grade.date || 'Non précisée'],
     ['Enseignant(s)', Array.isArray(grade.teachers) ? grade.teachers.join(', ') : grade.teachers],
     ['Commentaire', grade.comments],
     ['Motif d’absence', grade.absenceReason],
   ].filter(([, value]) => value !== undefined && value !== null && String(value).trim());
   embed.addFields(details.map(([name, value]) => ({ name, value: String(value).slice(0, 1024) })));
-  return embed;
-}
-
-function absenceEmbed(absences) {
-  const embed = new EmbedBuilder().setTitle('⚠️ Nouvelle absence injustifiée').setColor(0xc53030);
-  for (const absence of absences.slice(0, 10)) {
-    embed.addFields({
-      name: `${absence.date || 'Date inconnue'} | ${absence.subject || absence.course || 'Matière inconnue'}`,
-      value: [absence.hours, absence.duration, absence.teachers && absence.teachers.join(', '), absence.reason]
-        .filter(Boolean).join(' | ').slice(0, 1024) || 'Détail non communiqué',
-    });
-  }
   return embed;
 }
 
@@ -63,23 +39,14 @@ async function pollStudent(client, credentials) {
   const channel = await getChannel(client, credentials.channel_id);
   if (!channel) return;
   try {
-    const data = await fetchStudentData(credentials);
+    const grades = await fetchMoodleGrades(credentials);
     const previousGrades = parseJson(credentials.last_known_grades, []);
-    const previousAbsences = parseJson(credentials.last_known_absences, []);
     const firstPoll = !credentials.monitoring_initialized;
-    const newGrades = firstPoll ? [] : data.grades.filter((grade) => !previousGrades.some((old) => gradeKey(old) === gradeKey(grade)));
-    const unexcused = data.absences.filter(isUnexcused);
-    const oldCount = Number(credentials.last_known_absence_count || 0);
+    const currentGrades = summarizeNotes(grades);
+    const newGrades = firstPoll ? [] : getNewNotes(currentGrades, previousGrades);
     if (newGrades.length) for (const grade of newGrades) await channel.send({ embeds: [gradeEmbed(grade)] });
-    if (!firstPoll && unexcused.length > oldCount) {
-      const oldKeys = new Set(previousAbsences.map(absenceKey));
-      const newAbsences = unexcused.filter((absence) => !oldKeys.has(absenceKey(absence)));
-      await channel.send({ content: `<@${credentials.discord_id}>`, embeds: [absenceEmbed(newAbsences.length ? newAbsences : unexcused.slice(oldCount))], allowedMentions: { users: [credentials.discord_id] } });
-    }
     updateStudentState(credentials.discord_id, {
-      last_known_grades: JSON.stringify(data.grades),
-      last_known_absence_count: unexcused.length,
-      last_known_absences: JSON.stringify(unexcused),
+      last_known_grades: JSON.stringify(currentGrades),
       monitoring_initialized: 1,
     });
   } catch (error) {
@@ -144,4 +111,4 @@ function startScheduler(client) {
   console.log(`Scheduler élève actif (${timezone})`);
 }
 
-module.exports = { startScheduler, isUnexcused };
+module.exports = { startScheduler };

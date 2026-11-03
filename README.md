@@ -8,10 +8,13 @@ Bot Discord pour l'ENT ISEN Méditerranée (Toulon).
   identifiant/mot de passe ISEN. Le bot teste la connexion sur l'ENT ; si elle
   réussit, tes identifiants sont chiffrés (AES-256-GCM) et enregistrés en base,
   liés à ton ID Discord. Si elle échoue, rien n'est enregistré.
+- `/note` : affiche les notes classées par matière.
+- `/notes` : alias de compatibilité de `/note`.
+- `/nouvelle_note` : vérifie les nouvelles notes depuis le dernier relevé.
 - `/planning` : affiche la semaine civile en grille d'emploi du temps.
 - Après `/login`, un salon privé est créé dans la catégorie `Espaces élèves`.
 - Le salon reçoit le planning du jour à minuit, une alerte pour chaque nouvelle
-  note et une alerte lorsque le compteur d'absences injustifiées augmente.
+  note.
 - `/logout` supprime les identifiants enregistrés et permet une nouvelle connexion.
 - Le départ d'un membre du serveur supprime automatiquement son salon et ses
   identifiants de la base.
@@ -33,7 +36,12 @@ Remplis le `.env` :
   salons élèves avec l'élève et le bot.
 - Active aussi l'intent privilégié **Server Members Intent** dans le Discord
   Developer Portal pour détecter les départs du serveur.
-- `ISEN_API_URL` : laisse `http://localhost:8080` si l'API tourne avec Docker.
+- Les adresses des pages de l'ENT et de Moodle sont définies dans
+  `src/urls.json`. Les variables `ENT_BASE_URL` et `MOODLE_BASE_URL`
+  permettent de remplacer les domaines sans modifier le code.
+- Ne publie jamais le vrai `.env` ni `database/isen.json` : ils contiennent
+  des secrets et des identifiants. Le dépôt fournit `.env.example` avec les
+  noms des variables, sans valeurs secrètes.
 
 ## Lancement
 
@@ -41,19 +49,6 @@ Remplis le `.env` :
 npm run deploy   # enregistre les slash commands auprès de Discord
 npm start        # démarre le bot
 ```
-
-## API ISEN auto-hébergée
-
-Docker doit être installé. Depuis la racine du projet :
-
-```bash
-docker compose up -d isen-api
-```
-
-L'image officielle `ghcr.io/aydev-fr/isen-api:latest` écoute localement sur le
-port `8080`. Le bot utilise `/v1/token`, `/v1/notations` et `/v1/absences`.
-Les données de notes, d'absences et les tokens sont conservés localement et les
-tokens sont chiffrés avec `ENCRYPTION_KEY`.
 
 ## Points à vérifier / ajuster
 
@@ -66,4 +61,4 @@ tokens sont chiffrés avec `ENCRYPTION_KEY`.
 - Les mots de passe sont chiffrés at-rest, mais le bot possède la clé de
   déchiffrement (`ENCRYPTION_KEY`) : ce n'est donc pas un stockage "zero
   knowledge". Garde le `.env` et le fichier de base de données hors de tout
-  dépôt public, et limite l'accès au serveur qui héberge le bot.
+  dépôt GitHub, et limite l'accès au serveur qui héberge le bot.

@@ -7,7 +7,9 @@ const jsonPath = dbPath.replace(/\.sqlite$/, '.json');
 function ensureFile() {
   const dir = path.dirname(jsonPath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  if (!fs.existsSync(jsonPath)) fs.writeFileSync(jsonPath, JSON.stringify({}), 'utf8');
+  if (!fs.existsSync(jsonPath) || !fs.readFileSync(jsonPath, 'utf8').trim()) {
+    fs.writeFileSync(jsonPath, JSON.stringify({}), 'utf8');
+  }
 }
 
 function readAll() {
@@ -68,10 +70,6 @@ function updateLastKnownGrades(discordId, signaturesArray) {
   updateStudentState(discordId, { last_known_grades: JSON.stringify(signaturesArray) });
 }
 
-function updateLastKnownAbsences(discordId, signaturesArray) {
-  updateStudentState(discordId, { last_known_absences: JSON.stringify(signaturesArray) });
-}
-
 module.exports = {
   saveCredentials,
   getCredentials,
@@ -81,5 +79,4 @@ module.exports = {
   setOriginalNickname,
   updateStudentState,
   updateLastKnownGrades,
-  updateLastKnownAbsences,
 };

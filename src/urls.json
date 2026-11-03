@@ -1,0 +1,22 @@
+{
+  "entBaseUrl": "https://ent.isen-mediterranee.fr",
+  "entLoginPath": "/login",
+  "planningIcsPath": "/webaurion/ICS/{username}.ics",
+  "moodleBaseUrl": "https://educ.isen-mediterranee.fr",
+  "moodleLoginPath": "/cours/login/index.php",
+  "moodleGradeReports": [
+    {
+      "subject": "Anglais",
+      "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=1585"
+    },
+    {
+      "subject": "Algèbre",
+      "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=566"
+    },
+    {
+      "subject": "Linux",
+      "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=571"
+    }
+  ],
+  "moodleLogoutPath": "/cours/login/logout.php"
+}

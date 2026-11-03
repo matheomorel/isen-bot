@@ -1,5 +1,5 @@
 const axios = require('axios');
-const { entBaseUrl } = require('../config');
+const { entLoginUrl } = require('../config');
 
 /**
  * Teste des identifiants ISEN en tentant une vraie connexion sur l'ENT.
@@ -8,13 +8,12 @@ const { entBaseUrl } = require('../config');
  * Le comportement exact du serveur (code retourné, header de redirection,
  * contenu renvoyé en cas d'échec) doit être vérifié via les DevTools
  * (onglet Network, en se connectant manuellement) puis ajusté ici si besoin.
- * D'après le repo ISEN-API, le endpoint est /login et une connexion réussie
- * pose un cookie de session JSESSIONID.
+ * Une connexion réussie pose un cookie de session JSESSIONID.
  */
 async function testLogin(username, password) {
   try {
     const response = await axios.post(
-      `${entBaseUrl}/login`,
+      entLoginUrl,
       new URLSearchParams({ username, password }).toString(),
       {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
