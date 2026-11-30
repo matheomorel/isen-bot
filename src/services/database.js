@@ -70,6 +70,15 @@ function updateLastKnownGrades(discordId, signaturesArray) {
   updateStudentState(discordId, { last_known_grades: JSON.stringify(signaturesArray) });
 }
 
+function setDailyPlanningEnabled(discordId, enabled) {
+  updateStudentState(discordId, { daily_planning_enabled: enabled ? 1 : 0 });
+}
+
+function isDailyPlanningEnabled(discordId) {
+  const credentials = getCredentials(discordId);
+  return Boolean(credentials?.daily_planning_enabled);
+}
+
 module.exports = {
   saveCredentials,
   getCredentials,
@@ -79,4 +88,6 @@ module.exports = {
   setOriginalNickname,
   updateStudentState,
   updateLastKnownGrades,
+  setDailyPlanningEnabled,
+  isDailyPlanningEnabled,
 };

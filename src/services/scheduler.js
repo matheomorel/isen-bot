@@ -2,8 +2,8 @@ const cron = require('node-cron');
 const { EmbedBuilder } = require('discord.js');
 const { timezone, guildId } = require('../config');
 const { getAllCredentials, updateStudentState, deleteCredentials } = require('./database');
-const { fetchPlanning } = require('./planningService');
-const { fetchMoodleGrades } = require('./moodleGrades');
+const { fetchPlanning, isRetryablePlanningError } = require('./planningService');
+const { fetchEntGrades, isRetryableEntError } = require('./entGrades');
 const { getNewNotes, summarizeNotes } = require('./notesService');
 const { buildDailyPlanningEmbed } = require('../utils/embedBuilder');
 const { ensureStudentChannel, deleteStudentChannel } = require('./studentSpace');
@@ -15,6 +15,9 @@ function parseJson(value, fallback) {
 function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
+
+const DAILY_PLANNING_RETRY_DELAYS = [60_000, 5 * 60_000, 15 * 60_000];
+const ENT_SYNC_RETRY_DELAYS = [5 * 60_000, 15 * 60_000, 30 * 60_000];
 
 function gradeEmbed(grade) {
   const embed = new EmbedBuilder().setTitle('📝 Nouvelle note').setColor(0x2f855a);
@@ -35,11 +38,36 @@ async function getChannel(client, channelId) {
   try { return await client.channels.fetch(channelId); } catch { return null; }
 }
 
-async function pollStudent(client, credentials) {
+async function pollStudent(client, credentials, retryAttempt = 0) {
   const channel = await getChannel(client, credentials.channel_id);
   if (!channel) return;
+
+  let grades;
   try {
-    const grades = await fetchMoodleGrades(credentials);
+    grades = await fetchEntGrades(credentials);
+  } catch (error) {
+    if (error.response && error.response.status === 401) {
+      await channel.send({
+        content: `<@${credentials.discord_id}> tes identifiants ISEN ne fonctionnent plus. Utilise /login après avoir vérifié ton mot de passe.`,
+        allowedMentions: { users: [credentials.discord_id] },
+      });
+      deleteCredentials(credentials.discord_id);
+      return;
+    }
+
+    const totalAttempts = ENT_SYNC_RETRY_DELAYS.length + 1;
+    console.error(`Erreur de synchronisation ${credentials.discord_id} (tentative ${retryAttempt + 1}/${totalAttempts}):`, error.message);
+    if (!isRetryableEntError(error) || retryAttempt >= ENT_SYNC_RETRY_DELAYS.length) return;
+
+    const delay = ENT_SYNC_RETRY_DELAYS[retryAttempt];
+    console.warn(`Nouvelle tentative de synchronisation ENT pour ${credentials.discord_id} dans ${delay / 60_000} min`);
+    setTimeout(() => {
+      pollStudent(client, credentials, retryAttempt + 1);
+    }, delay).unref();
+    return;
+  }
+
+  try {
     const previousGrades = parseJson(credentials.last_known_grades, []);
     const firstPoll = !credentials.monitoring_initialized;
     const currentGrades = summarizeNotes(grades);
@@ -50,28 +78,36 @@ async function pollStudent(client, credentials) {
       monitoring_initialized: 1,
     });
   } catch (error) {
-    if (error.response && error.response.status === 401) {
-      await channel.send({
-        content: `<@${credentials.discord_id}> tes identifiants ISEN ne fonctionnent plus. Utilise /login après avoir vérifié ton mot de passe.`,
-        allowedMentions: { users: [credentials.discord_id] },
-      });
-      deleteCredentials(credentials.discord_id);
-      return;
-    }
-    console.error(`Erreur de synchronisation ${credentials.discord_id}:`, error.message);
+    console.error(`Erreur de traitement des notes ${credentials.discord_id}:`, error.message);
   }
 }
 
-async function sendDailyPlanning(client, credentials) {
+async function sendDailyPlanning(client, credentials, retryAttempt = 0) {
   const channel = await getChannel(client, credentials.channel_id);
   if (!channel) return;
+
+  let events;
   try {
-    const events = await fetchPlanning(credentials.isen_username);
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    events = await fetchPlanning(credentials.isen_username);
+  } catch (error) {
+    const totalAttempts = DAILY_PLANNING_RETRY_DELAYS.length + 1;
+    console.error(`Erreur de planning quotidien ${credentials.discord_id} (tentative ${retryAttempt + 1}/${totalAttempts}):`, error.message);
+    if (!isRetryablePlanningError(error) || retryAttempt >= DAILY_PLANNING_RETRY_DELAYS.length) return;
+
+    const delay = DAILY_PLANNING_RETRY_DELAYS[retryAttempt];
+    console.warn(`Nouvelle tentative de planning pour ${credentials.discord_id} dans ${delay / 60_000} min`);
+    setTimeout(() => {
+      sendDailyPlanning(client, credentials, retryAttempt + 1);
+    }, delay).unref();
+    return;
+  }
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  try {
     await channel.send({ content: `<@${credentials.discord_id}>`, embeds: [buildDailyPlanningEmbed(events, tomorrow)], allowedMentions: { users: [credentials.discord_id] } });
   } catch (error) {
-    console.error(`Erreur de planning quotidien ${credentials.discord_id}:`, error.message);
+    console.error(`Erreur d'envoi du planning quotidien ${credentials.discord_id}:`, error.message);
   }
 }
 
@@ -98,14 +134,16 @@ async function provisionMissingSpaces(client) {
 
 function startScheduler(client) {
   provisionMissingSpaces(client);
-  cron.schedule('0 * * * *', async () => {
+  cron.schedule('5 * * * *', async () => {
     for (const credentials of getAllCredentials()) await pollStudent(client, credentials);
   }, { timezone });
   cron.schedule('0 0 * * *', async () => {
     const credentialsList = getAllCredentials();
     for (let index = 0; index < credentialsList.length; index += 1) {
       if (index > 0) await wait(2000);
-      await sendDailyPlanning(client, credentialsList[index]);
+      if (credentialsList[index].daily_planning_enabled) {
+        await sendDailyPlanning(client, credentialsList[index]);
+      }
     }
   }, { timezone });
   console.log(`Scheduler élève actif (${timezone})`);

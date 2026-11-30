@@ -9,12 +9,31 @@ Bot Discord pour l'ENT ISEN Méditerranée (Toulon).
   réussit, tes identifiants sont chiffrés (AES-256-GCM) et enregistrés en base,
   liés à ton ID Discord. Si elle échoue, rien n'est enregistré.
 - `/note` : affiche les notes classées par matière.
-- `/notes` : alias de compatibilité de `/note`.
+- `/notes` : affiche les notes dans une réponse privée avec un menu de sélection
+  depuis l'accueil (moyennes des modules et moyenne générale), puis par module
+  et par matière. Les boutons de retour permettent de remonter d'un niveau ;
+  les moyennes pondérées sont calculées lorsque les coefficients sont renseignés.
+  Les relevés sont chargés depuis l’ENT et gardés en cache une minute ;
+  la navigation dans les menus ne relance pas de requête ENT.
 - `/nouvelle_note` : vérifie les nouvelles notes depuis le dernier relevé.
+- La synchronisation automatique des notes a lieu chaque heure à la 5e minute,
+  avec de nouvelles tentatives en cas de coupure réseau temporaire.
 - `/planning` : affiche la semaine civile en grille d'emploi du temps.
+- `/planning-quotidien on|off` : active ou désactive la notification quotidienne
+  du planning à minuit. Désactivée par défaut.
+- `/classement-notes` : commande réservée aux membres du rôle Discord
+  `1576945426278654083` (les administrateurs sans ce rôle sont refusés) ;
+  compare les moyennes générales puis les notes des comptes ENT enregistrés.
+  La moyenne générale est calculée comme la moyenne simple des évaluations
+  ramenées sur 20.
+- `!confettis` : accessible à tous. Le bot réagit 🎉 aux 10 messages précédents
+  du salon et envoie 🎉 en DM à la personne qui lance la commande.
+  Elle nécessite l’intent privilégié **Message Content Intent** activé dans le
+  Discord Developer Portal.
 - Après `/login`, un salon privé est créé dans la catégorie `Espaces élèves`.
-- Le salon reçoit le planning du jour à minuit, une alerte pour chaque nouvelle
-  note.
+- Le salon reçoit le planning du jour à minuit, avec de nouvelles tentatives en
+  cas de coupure réseau temporaire (jusqu'à trois reprises différées), et une
+  alerte pour chaque nouvelle note.
 - `/logout` supprime les identifiants enregistrés et permet une nouvelle connexion.
 - Le départ d'un membre du serveur supprime automatiquement son salon et ses
   identifiants de la base.
@@ -36,9 +55,9 @@ Remplis le `.env` :
   salons élèves avec l'élève et le bot.
 - Active aussi l'intent privilégié **Server Members Intent** dans le Discord
   Developer Portal pour détecter les départs du serveur.
-- Les adresses des pages de l'ENT et de Moodle sont définies dans
-  `src/urls.json`. Les variables `ENT_BASE_URL` et `MOODLE_BASE_URL`
-  permettent de remplacer les domaines sans modifier le code.
+- Les adresses des pages de l'ENT sont définies dans
+  `src/urls.json`. La variable `ENT_BASE_URL`
+  permettent de remplacer le domaine de l’ENT sans modifier le code.
 - Ne publie jamais le vrai `.env` ni `database/isen.json` : ils contiennent
   des secrets et des identifiants. Le dépôt fournit `.env.example` avec les
   noms des variables, sans valeurs secrètes.

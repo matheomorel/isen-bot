@@ -30,5 +30,6 @@ const rest = new REST().setToken(config.discordToken);
     console.log('Commandes déployées avec succès.');
   } catch (error) {
     console.error(error);
+    process.exitCode = 1;
   }
 })();

@@ -4,14 +4,76 @@ const {
   getCredentials,
   setChannelId,
   setOriginalNickname,
+  updateStudentState,
 } = require('../services/database');
 const { encrypt } = require('../utils/encryption');
 const { ensureStudentChannel, setStudentNickname } = require('../services/studentSpace');
 const { MessageFlags } = require('discord.js');
+const notesCommand = require('../commands/notes');
+const classementNotesCommand = require('../commands/classement-notes');
 
 module.exports = {
   name: 'interactionCreate',
   async execute(interaction) {
+    if (interaction.isButton() && interaction.customId.startsWith('classement-notes:')) {
+      try {
+        await classementNotesCommand.handleButton(interaction);
+      } catch (error) {
+        console.error(`Erreur de pagination du classement (${interaction.user.id}):`, error?.message || error);
+        const payload = {
+          content: '❌ Impossible d’afficher cette page de classement. Relance `/classement-notes`.',
+          flags: MessageFlags.Ephemeral,
+        };
+        if (interaction.deferred || interaction.replied) await interaction.followUp(payload);
+        else await interaction.reply(payload);
+      }
+      return;
+    }
+
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith('classement-notes:')) {
+      try {
+        await classementNotesCommand.handleSelect(interaction);
+      } catch (error) {
+        console.error(`Erreur de sélection du classement (${interaction.user.id}):`, error?.message || error);
+        const payload = {
+          content: '❌ Impossible d’afficher ce classement. Relance `/classement-notes`.',
+          flags: MessageFlags.Ephemeral,
+        };
+        if (interaction.deferred || interaction.replied) await interaction.followUp(payload);
+        else await interaction.reply(payload);
+      }
+      return;
+    }
+
+    try {
+      if (interaction.isButton() && interaction.customId.startsWith('notes-back-')) {
+        await notesCommand.handleBackButton(interaction);
+        return;
+      }
+
+      if (interaction.isStringSelectMenu()) {
+        if (interaction.customId.startsWith('notes-module:')) {
+          await notesCommand.handleModuleSelection(interaction);
+          return;
+        }
+        if (interaction.customId.startsWith('notes-subject:')) {
+          await notesCommand.handleSubjectSelection(interaction);
+          return;
+        }
+      }
+    } catch (error) {
+      console.error(`Erreur d’interaction du menu notes (${interaction.user.id}):`, error?.message || error);
+      const payload = {
+        content: '❌ Impossible d’afficher cette page de notes. Relance `/notes` si le problème persiste.',
+        flags: MessageFlags.Ephemeral,
+      };
+      if (interaction.deferred || interaction.replied) {
+        await interaction.followUp(payload);
+      } else {
+        await interaction.reply(payload);
+      }
+    }
+
     // --- Slash commands (/login, /planning, ...) ---
     if (interaction.isChatInputCommand()) {
       const command = interaction.client.commands.get(interaction.commandName);
@@ -59,6 +121,7 @@ module.exports = {
         saveCredentials(interaction.user.id, username, encryptedPassword);
         setChannelId(interaction.user.id, channel.id);
         setOriginalNickname(interaction.user.id, originalNickname);
+        updateStudentState(interaction.user.id, { ent_mode: 1 });
         await interaction.editReply(
           `✅ Connexion réussie. Ton espace privé est prêt : <#${channel.id}>`
         );

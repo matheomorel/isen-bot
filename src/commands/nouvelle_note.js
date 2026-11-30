@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getCredentials, updateStudentState } = require('../services/database');
-const { fetchMoodleGrades } = require('../services/moodleGrades');
+const { fetchEntGrades } = require('../services/entGrades');
 const { getNewNotes, summarizeNotes } = require('../services/notesService');
 const { buildNotesEmbed } = require('../utils/notesEmbed');
 
@@ -31,7 +31,7 @@ module.exports = {
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
-      const currentGrades = summarizeNotes(await fetchMoodleGrades(credentials));
+      const currentGrades = summarizeNotes(await fetchEntGrades(credentials));
       const previousGrades = parseGrades(credentials.last_known_grades);
 
       updateStudentState(interaction.user.id, {
@@ -57,13 +57,13 @@ module.exports = {
       });
     } catch (error) {
       const status = error?.response?.status;
-      if (status === 401 || error.code === 'MOODLE_AUTHENTICATION_FAILED') {
-        await interaction.editReply('🔐 Moodle a refusé la connexion. Vérifie ton identifiant `prenom.nom` et ton mot de passe avec `/login`.');
-      } else if (error.code === 'MOODLE_PAGE_FORMAT_UNEXPECTED') {
-        console.error(`Format de page Moodle inattendu pour /nouvelle_note (${interaction.user.id}):`, error.message);
-        await interaction.editReply('⚠️ Moodle a répondu, mais la page des notes ne contient pas les informations de session attendues.');
+      if (status === 401 || error.code === 'ENT_AUTHENTICATION_FAILED') {
+        await interaction.editReply('🔐 L’ENT a refusé la connexion. Vérifie ton identifiant `prenom.nom` et ton mot de passe avec `/login`.');
+      } else if (error.code === 'ENT_PAGE_FORMAT_UNEXPECTED') {
+        console.error(`Format de page ENT inattendu pour /nouvelle_note (${interaction.user.id}):`, error.message);
+        await interaction.editReply('⚠️ L’ENT a répondu, mais la page des notes ne contient pas les informations attendues.');
       } else if (status >= 500 || status === 429) {
-        await interaction.editReply('⚠️ Moodle est actuellement inaccessible. Réessaie dans quelques instants.');
+        await interaction.editReply('⚠️ L’ENT est actuellement inaccessible. Réessaie dans quelques instants.');
       } else {
         console.error(`Erreur /nouvelle_note pour ${interaction.user.id}:`, error?.message || error);
         await interaction.editReply('❌ Une erreur est survenue lors de la vérification des notes.');
