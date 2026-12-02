@@ -37,12 +37,25 @@ test('buildNotesHomeEmbed displays module averages and the weighted general aver
     ]
   ).toJSON();
 
+  assert.match(embed.title, /ENT/);
   assert.equal(embed.fields[0].name, 'Moyenne générale');
   assert.match(embed.fields[0].value, /13,25 \/ 20/);
   assert.equal(embed.fields[1].name, 'Sciences');
   assert.match(embed.fields[1].value, /13 \/ 20/);
   assert.equal(embed.fields[3].name, 'Projet');
   assert.match(embed.fields[3].value, /indisponible/);
+});
+
+test('buildNotesHomeEmbed identifies Educ’ISEN as the selected source', () => {
+  const embed = buildNotesHomeEmbed(
+    [{ name: 'Notes d’Educ’ISEN', subjects: [{ name: 'Linux', coefficient: 1 }] }],
+    [],
+    [{ subject: 'Linux', assessment: 'TP 1', grade: 15, max_grade: 20 }],
+    'Educ’ISEN'
+  ).toJSON();
+
+  assert.match(embed.title, /Educ’ISEN/);
+  assert.equal(embed.fields[1].name, 'Notes d’Educ’ISEN');
 });
 
 test('buildNotesModuleEmbed calculates a weighted module average from configured coefficients', () => {
@@ -154,6 +167,23 @@ test('buildSubjectNotesEmbed explains when a configured subject has no grades', 
   const embed = buildSubjectNotesEmbed([], 'Langage C').toJSON();
 
   assert.equal(embed.description, 'Aucune note disponible pour le moment.');
+});
+
+test('buildSubjectNotesEmbed shows class min and max separately from the grade scale', () => {
+  const embed = buildSubjectNotesEmbed([], 'Mathématiques', [{
+    subject: 'Mathématiques',
+    assessment: 'DS Algèbre',
+    label: 'Moyenne de classe',
+    grade: 11.57,
+    max_grade: 20,
+    class_min: 3.7,
+    class_max: 15.6,
+  }]).toJSON();
+
+  assert.match(embed.fields[0].value, /Moyenne de classe · DS Algèbre/);
+  assert.match(embed.fields[0].value, /11,57 \/ 20/);
+  assert.match(embed.fields[0].value, /Min\. 3,7 \/ 20/);
+  assert.match(embed.fields[0].value, /Max\. 15,6 \/ 20/);
 });
 
 test('buildNotesEmbed stays within Discord embed limits', () => {

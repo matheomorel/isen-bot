@@ -2,5 +2,120 @@
   "entBaseUrl": "https://ent.isen-mediterranee.fr",
   "entLoginPath": "/login",
   "entGradesPath": "/faces/ChoixDonnee.xhtml",
-  "planningIcsPath": "/webaurion/ICS/{username}.ics"
+  "planningIcsPath": "/webaurion/ICS/{username}.ics",
+  "moodleBaseUrl": "https://educ.isen-mediterranee.fr",
+  "moodleLoginPath": "/cours/login/index.php",
+  "moodleModules": [
+    {
+      "name": "Sciences",
+      "subjects": [
+        {
+          "name": "Algèbre",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=566",
+          "coefficient": 1
+        },
+        {
+          "name": "Algorithmie",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=575",
+          "coefficient": 1
+        },
+        {
+          "name": "Elec",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=567",
+          "coefficient": 1
+        }
+      ]
+    },
+    {
+      "name": "Langage de programmation",
+      "subjects": [
+        {
+          "name": "Langage C",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=570",
+          "coefficient": 1
+        }
+      ]
+    },
+    {
+      "name": "Cybersécurité opérationnelle",
+      "subjects": [
+        {
+          "name": "CyberCamp",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=568",
+          "coefficient": 1
+        },
+        {
+          "name": "Introduction à la Cyber",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=569",
+          "coefficient": 1
+        }
+      ]
+    },
+    {
+      "name": "Informatique et système d'exploitation",
+      "subjects": [
+        {
+          "name": "Architecture des OS Level 1",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=574",
+          "coefficient": 0.5
+        },
+        {
+          "name": "Linux",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=571",
+          "coefficient": 2
+        },
+        {
+          "name": "Administration Linux",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=1200",
+          "coefficient": 1
+        }
+      ]
+    },
+    {
+      "name": "Réseaux et systèmes informatiques",
+      "subjects": [
+        {
+          "name": "Électronique appliquée",
+          "url": "",
+          "coefficient": 1
+        },
+        {
+          "name": "Architecture des ordinateurs",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=572",
+          "coefficient": 1
+        }
+      ]
+    },
+    {
+      "name": "Sciences humaines et sociales",
+      "subjects": [
+        {
+          "name": "Techniques d'expression",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=105",
+          "coefficient": 1
+        }
+      ]
+    },
+    {
+      "name": "Projet",
+      "subjects": [
+        {
+          "name": "Projet S1",
+          "url": "",
+          "coefficient": 1
+        }
+      ]
+    },
+    {
+      "name": "Anglais",
+      "subjects": [
+        {
+          "name": "anglais",
+          "url": "https://educ.isen-mediterranee.fr/cours/grade/report/user/index.php?id=1585",
+          "coefficient": 1
+        }
+      ]
+    }
+  ],
+  "moodleLogoutPath": "/cours/login/logout.php"
 }

@@ -9,6 +9,7 @@ const {
 } = require('discord.js');
 const database = require('../services/database');
 const entGrades = require('../services/entGrades');
+const moodleGrades = require('../services/moodleGrades');
 const { formatIsenName, getAssessmentOptions, getGradeRanking } = require('../services/gradeRanking');
 
 const RANKING_PAGE_SIZE = 12;
@@ -26,9 +27,10 @@ function hasRankingRole(interaction) {
   return false;
 }
 
-async function loadStudents(credentialsList) {
+async function loadStudents(credentialsList, source) {
   const students = [];
   const failures = [];
+  const sourceName = source === 'educisen' ? 'Educ’ISEN' : 'ENT';
   let nextIndex = 0;
   const workerCount = Math.min(3, credentialsList.length);
 
@@ -38,7 +40,9 @@ async function loadStudents(credentialsList) {
       nextIndex += 1;
       const credentials = credentialsList[index];
       try {
-        const grades = await entGrades.fetchEntGrades(credentials);
+        const grades = source === 'educisen'
+          ? await moodleGrades.fetchMoodleGrades(credentials)
+          : await entGrades.fetchEntGrades(credentials);
         students.push({
           discordId: credentials.discord_id,
           displayName: formatIsenName(credentials.isen_username),
@@ -46,7 +50,7 @@ async function loadStudents(credentialsList) {
         });
       } catch (error) {
         failures.push(credentials.discord_id);
-        console.error(`Échec de récupération des notes ENT (${credentials.discord_id}):`, error.message);
+        console.error(`Échec de récupération des notes ${sourceName} (${credentials.discord_id}):`, error.message);
       }
     }
   }));
@@ -135,8 +139,8 @@ function buildRankingMessage(session) {
   const start = session.page * RANKING_PAGE_SIZE;
   const rows = ranking.slice(start, start + RANKING_PAGE_SIZE);
   const title = session.selectedAssessment
-    ? `Classement — ${session.selectedAssessment}`.slice(0, 256)
-    : 'Classement — Moyenne générale';
+    ? `Classement ${session.sourceLabel} — ${session.selectedAssessment}`.slice(0, 256)
+    : `Classement ${session.sourceLabel} — Moyenne générale`;
   const description = rows.length
     ? rows.map((student, index) =>
       `**${start + index + 1}. ${student.displayName}** — ${student.gradeText}`
@@ -146,8 +150,8 @@ function buildRankingMessage(session) {
     ? `\n\n⚠️ Données incomplètes : ${session.failures.length} compte(s) n’ont pas pu être récupérés.`
     : '';
   const method = session.selectedAssessment
-    ? 'Classement selon la note normalisée sur 20. Les notes affichées restent sur leur barème ENT.'
-    : 'Moyenne simple des évaluations disponibles, chacune ramenée sur 20 (aucun coefficient commun fourni par l’ENT).';
+    ? 'Classement selon la note normalisée sur 20. Les notes affichées restent sur leur barème d’origine.'
+    : 'Moyenne simple des évaluations disponibles, chacune ramenée sur 20.';
 
   return {
     embeds: [{
@@ -244,7 +248,17 @@ async function handleButton(interaction) {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('classement-notes')
-    .setDescription('Affiche le classement des notes ENT des comptes enregistrés'),
+    .setDescription('Affiche le classement des notes des comptes enregistrés')
+    .addStringOption((option) =>
+      option
+        .setName('source')
+        .setDescription('Choisis la plateforme de notes à classer')
+        .setRequired(true)
+        .addChoices(
+          { name: 'ENT', value: 'ent' },
+          { name: 'Educ’ISEN', value: 'educisen' }
+        )
+    ),
 
   async execute(interaction) {
     if (!hasRankingRole(interaction)) {
@@ -262,17 +276,27 @@ module.exports = {
       return;
     }
 
+    const source = interaction.options?.getString('source') || 'ent';
+    if (source !== 'ent' && source !== 'educisen') {
+      await interaction.reply({
+        content: 'Choisis une source de notes valide.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const credentials = database.getAllCredentials()
       .filter((entry) => entry.discord_id && entry.isen_username && entry.isen_password_encrypted);
     if (!credentials.length) {
-      await interaction.editReply('Aucun compte ENT n’est enregistré.');
+      await interaction.editReply('Aucun compte avec des identifiants enregistrés.');
       return;
     }
 
-    const { students, failures } = await loadStudents(credentials);
+    const { students, failures } = await loadStudents(credentials, source);
     if (!students.length) {
-      await interaction.editReply(`Impossible de récupérer les notes ENT des ${credentials.length} comptes enregistrés.`);
+      const sourceName = source === 'educisen' ? 'Educ’ISEN' : 'ENT';
+      await interaction.editReply(`Impossible de récupérer les notes ${sourceName} des ${credentials.length} comptes enregistrés.`);
       return;
     }
 
@@ -281,6 +305,8 @@ module.exports = {
     const session = {
       id,
       ownerId: interaction.user.id,
+      source,
+      sourceLabel: source === 'educisen' ? 'Educ’ISEN' : 'ENT',
       students,
       failures,
       assessments: getAssessmentOptions(students),

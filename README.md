@@ -13,8 +13,8 @@ Bot Discord pour l'ENT ISEN Méditerranée (Toulon).
   depuis l'accueil (moyennes des modules et moyenne générale), puis par module
   et par matière. Les boutons de retour permettent de remonter d'un niveau ;
   les moyennes pondérées sont calculées lorsque les coefficients sont renseignés.
-  Les relevés sont chargés depuis l’ENT et gardés en cache une minute ;
-  la navigation dans les menus ne relance pas de requête ENT.
+  Choisis entre l’ENT et Educ’ISEN au lancement ; les relevés ENT sont gardés en
+  cache une minute et la navigation dans les menus ne relance pas de requête.
 - `/nouvelle_note` : vérifie les nouvelles notes depuis le dernier relevé.
 - La synchronisation automatique des notes a lieu chaque heure à la 5e minute,
   avec de nouvelles tentatives en cas de coupure réseau temporaire.
@@ -23,7 +23,8 @@ Bot Discord pour l'ENT ISEN Méditerranée (Toulon).
   du planning à minuit. Désactivée par défaut.
 - `/classement-notes` : commande réservée aux membres du rôle Discord
   `1576945426278654083` (les administrateurs sans ce rôle sont refusés) ;
-  compare les moyennes générales puis les notes des comptes ENT enregistrés.
+  choisis ENT ou Educ’ISEN pour comparer les moyennes générales puis les notes
+  des comptes enregistrés.
   La moyenne générale est calculée comme la moyenne simple des évaluations
   ramenées sur 20.
 - `!confettis` : accessible à tous. Le bot réagit 🎉 aux 10 messages précédents
@@ -58,6 +59,8 @@ Remplis le `.env` :
 - Les adresses des pages de l'ENT sont définies dans
   `src/urls.json`. La variable `ENT_BASE_URL`
   permettent de remplacer le domaine de l’ENT sans modifier le code.
+- Les adresses Educ’ISEN et les relevés de notes à récupérer sont également
+  définis dans `src/urls.json` ; `MOODLE_BASE_URL` permet de remplacer son domaine.
 - Ne publie jamais le vrai `.env` ni `database/isen.json` : ils contiennent
   des secrets et des identifiants. Le dépôt fournit `.env.example` avec les
   noms des variables, sans valeurs secrètes.

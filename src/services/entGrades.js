@@ -99,6 +99,7 @@ function parseEntGradeRowsFromHtml(html) {
     const labelIndex = findColumn(headers, [/^libelle$/, /libelle/]);
     const gradeIndex = findColumn(headers, [/^note$/, /note/]);
     const classIndex = findColumn(headers, [/^classe$/, /classe/]);
+    const minIndex = findColumn(headers, [/^min$/, /minimum/]);
     const maxIndex = findColumn(headers, [/^max$/, /^maximum$/, /maximum/]);
     const dateIndex = findColumn(headers, [/^date$/, /date/]);
 
@@ -113,7 +114,8 @@ function parseEntGradeRowsFromHtml(html) {
       const classCell = classIndex >= 0 ? cells[classIndex] : '';
       const classFraction = classCell.match(/(\d+(?:[.,]\d+)?)\s*(?:\/|sur)\s*(\d+(?:[.,]\d+)?)/i);
       const classAverage = normalizeNumber(classFraction?.[1] || classCell);
-      const maxGrade = normalizeNumber(gradeFraction?.[2] || (maxIndex >= 0 ? cells[maxIndex] : ''));
+      const classMin = minIndex >= 0 ? normalizeNumber(cells[minIndex]) : null;
+      const classMax = maxIndex >= 0 ? normalizeNumber(cells[maxIndex]) : null;
       const date = dateIndex >= 0 ? extractDate(cells[dateIndex]) : '';
       if (grade === null) continue;
 
@@ -122,8 +124,10 @@ function parseEntGradeRowsFromHtml(html) {
         subject,
         assessment: assessment || 'Épreuve',
         grade,
-        max_grade: maxGrade,
+        max_grade: 20,
         class_average: classAverage,
+        class_min: classMin,
+        class_max: classMax,
         date,
         code: `${epreuve || subject}:${assessment || 'Épreuve'}:${date}`,
       });
@@ -153,6 +157,7 @@ function parseEntGradeRowsFromHtml(html) {
       }
       const gradeIndex = findColumn(headers, [/^note$/, /note/]);
       const classIndex = findColumn(headers, [/classe/, /moyenne/]);
+      const minIndex = findColumn(headers, [/^min$/, /minimum/]);
       const maxIndex = findColumn(headers, [/^max$/, /maximum/]);
       const dateIndex = findColumn(headers, [/^date$/, /date/]);
       const subject = subjectIndex >= 0 ? cells[subjectIndex] : '';
@@ -160,18 +165,21 @@ function parseEntGradeRowsFromHtml(html) {
       const gradeCell = gradeIndex >= 0 ? cells[gradeIndex] : '';
       const fraction = gradeCell.match(/(\d+(?:[.,]\d+)?)\s*(?:\/|sur)\s*(\d+(?:[.,]\d+)?)/i);
       const grade = normalizeNumber(fraction?.[1] || gradeCell);
-      const maxGrade = normalizeNumber(fraction?.[2] || (maxIndex >= 0 ? cells[maxIndex] : ''));
       const classCell = classIndex >= 0 ? cells[classIndex] : '';
       const classFraction = classCell.match(/(\d+(?:[.,]\d+)?)\s*(?:\/|sur)\s*(\d+(?:[.,]\d+)?)/i);
       const classAverage = normalizeNumber(classFraction?.[1] || classCell);
+      const classMin = minIndex >= 0 ? normalizeNumber(cells[minIndex]) : null;
+      const classMax = maxIndex >= 0 ? normalizeNumber(cells[maxIndex]) : null;
       const date = dateIndex >= 0 ? extractDate(cells[dateIndex]) : '';
       if (grade === null) continue;
       results.push({
         subject: subject || 'Matière',
         assessment: assessment || 'Épreuve',
         grade,
-        max_grade: maxGrade,
+        max_grade: 20,
         class_average: classAverage,
+        class_min: classMin,
+        class_max: classMax,
         date,
         code: `${subject || 'Matière'}:${assessment || 'Épreuve'}:${date}`,
       });
@@ -280,13 +288,18 @@ async function loadEntGradeData(credentials) {
   return {
     grades,
     averages: grades
-      .filter((grade) => grade.class_average !== null && grade.class_average !== undefined)
+      .filter((grade) =>
+        [grade.class_average, grade.class_min, grade.class_max].some(Number.isFinite)
+      )
       .map((grade) => ({
         subject: grade.subject,
         category: 'classe',
         label: 'Moyenne de classe',
+        assessment: grade.assessment,
         grade: grade.class_average,
-        max_grade: grade.max_grade,
+        max_grade: 20,
+        class_min: grade.class_min,
+        class_max: grade.class_max,
       })),
   };
 }

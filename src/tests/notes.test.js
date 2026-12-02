@@ -4,6 +4,7 @@ const { MessageFlags } = require('discord.js');
 
 const database = require('../services/database');
 const entGrades = require('../services/entGrades');
+const moodleGrades = require('../services/moodleGrades');
 
 test('/notes privately navigates from home to module, subject, and back', async () => {
   const originalGetCredentials = database.getCredentials;
@@ -46,6 +47,7 @@ test('/notes privately navigates from home to module, subject, and back', async 
 
   const interaction = {
     user: { id: discordId },
+    options: { getString: () => 'ent' },
     reply: async (payload) => calls.push(['reply', payload]),
     deferReply: async (...args) => calls.push(['deferReply', ...args]),
     editReply: async (payload) => calls.push(['editReply', payload]),
@@ -53,6 +55,7 @@ test('/notes privately navigates from home to module, subject, and back', async 
 
   try {
     assert.equal(data.name, 'notes');
+    assert.deepEqual(data.toJSON().options[0].choices.map((choice) => choice.value), ['ent', 'educisen']);
     await execute(interaction);
 
     assert.deepEqual(calls[0], ['getCredentials', discordId]);
@@ -141,5 +144,53 @@ test('/notes privately navigates from home to module, subject, and back', async 
     database.getCredentials = originalGetCredentials;
     database.updateStudentState = originalUpdateStudentState;
     entGrades.fetchEntGradeData = originalFetchEntGradeData;
+  }
+});
+
+test('/notes loads Educ’ISEN without changing the saved ENT grade state', async () => {
+  const originalGetCredentials = database.getCredentials;
+  const originalUpdateStudentState = database.updateStudentState;
+  const originalFetchMoodleGrades = moodleGrades.fetchMoodleGrades;
+  const calls = [];
+  const credentials = {
+    discord_id: 'discord-user-id',
+    isen_username: 'student.name',
+    isen_password_encrypted: 'encrypted-password',
+  };
+  database.getCredentials = () => credentials;
+  database.updateStudentState = (...args) => calls.push(['updateStudentState', ...args]);
+  moodleGrades.fetchMoodleGrades = async (value) => {
+    calls.push(['fetchMoodleGrades', value]);
+    return [{
+      subject: 'Linux',
+      assessment: 'TP 1',
+      grade: 15,
+      max_grade: 20,
+      code: 'Linux:TP 1',
+    }];
+  };
+
+  try {
+    await require('../commands/notes').execute({
+      user: { id: credentials.discord_id },
+      options: { getString: () => 'educisen' },
+      deferReply: async () => {},
+      editReply: async (payload) => calls.push(['editReply', payload]),
+    });
+
+    assert.equal(calls[0][0], 'fetchMoodleGrades');
+    assert.equal(calls[1][0], 'editReply');
+    assert.match(calls[1][1].embeds[0].data.title, /Educ’ISEN/);
+    assert.deepEqual(
+      calls[1][1].components[0].toJSON().components[0].options.map((option) => option.label),
+      ['Sciences', 'Langage de programmation', 'Cybersécurité opérationnelle',
+        "Informatique et système d'exploitation", 'Réseaux et systèmes informatiques',
+        'Sciences humaines et sociales', 'Projet', 'Anglais']
+    );
+    assert.equal(calls.some(([name]) => name === 'updateStudentState'), false);
+  } finally {
+    database.getCredentials = originalGetCredentials;
+    database.updateStudentState = originalUpdateStudentState;
+    moodleGrades.fetchMoodleGrades = originalFetchMoodleGrades;
   }
 });

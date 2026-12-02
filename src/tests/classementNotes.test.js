@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const database = require('../services/database');
 const entGrades = require('../services/entGrades');
+const moodleGrades = require('../services/moodleGrades');
 const command = require('../commands/classement-notes');
 
 test('/classement-notes allows the configured role, even without administrator permission', async () => {
@@ -33,13 +34,48 @@ test('/classement-notes allows the configured role, even without administrator p
 
     assert.equal(calls[0][0], 'deferReply');
     assert.equal(calls[1][0], 'editReply');
-    assert.equal(calls[1][1].embeds[0].title, 'Classement — Moyenne générale');
+    assert.equal(calls[1][1].embeds[0].title, 'Classement ENT — Moyenne générale');
     assert.match(calls[1][1].embeds[0].description, /Alex Martin/);
     assert.match(calls[1][1].embeds[0].description, /Camille Durand/);
     assert.ok(calls[1][1].components.length >= 1);
   } finally {
     database.getAllCredentials = originalGetAllCredentials;
     entGrades.fetchEntGrades = originalFetchEntGrades;
+  }
+});
+
+test('/classement-notes can rank Educ’ISEN grades', async () => {
+  const originalGetAllCredentials = database.getAllCredentials;
+  const originalFetchMoodleGrades = moodleGrades.fetchMoodleGrades;
+  database.getAllCredentials = () => [{
+    discord_id: 'student-a',
+    isen_username: 'alex.martin',
+    isen_password_encrypted: 'encrypted-a',
+  }];
+  moodleGrades.fetchMoodleGrades = async () => [
+    { assessment: 'QCM 1', grade: 15, max_grade: 20 },
+  ];
+  const calls = [];
+
+  try {
+    assert.deepEqual(
+      command.data.toJSON().options[0].choices.map((choice) => choice.value),
+      ['ent', 'educisen']
+    );
+    await command.execute({
+      user: { id: 'authorized-user' },
+      member: { roles: { cache: { has: (id) => id === '1576945426278654083' } } },
+      inGuild: () => true,
+      options: { getString: () => 'educisen' },
+      deferReply: async (payload) => calls.push(['deferReply', payload]),
+      editReply: async (payload) => calls.push(['editReply', payload]),
+    });
+
+    assert.equal(calls[1][1].embeds[0].title, 'Classement Educ’ISEN — Moyenne générale');
+    assert.match(calls[1][1].embeds[0].description, /Alex Martin/);
+  } finally {
+    database.getAllCredentials = originalGetAllCredentials;
+    moodleGrades.fetchMoodleGrades = originalFetchMoodleGrades;
   }
 });
 

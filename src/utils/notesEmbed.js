@@ -71,15 +71,25 @@ function buildNotesEmbed(notes, title = 'Notes par matière') {
   return embed;
 }
 
-function buildSubjectNotesEmbed(notes, subject, averages = []) {
-  const embed = buildNotesEmbed(notes, subject);
+function buildSubjectNotesEmbed(notes, subject, averages = [], sourceLabel = '') {
+  const embed = buildNotesEmbed(notes, sourceLabel ? `${sourceLabel} — ${subject}` : subject);
   const subjectAverages = averages.filter((average) => average.subject === subject);
   if (!subjectAverages.length) return embed;
 
   const lines = subjectAverages.map((average) => {
-    const label = average.label || `Total de ${average.category}`;
+    const label = [average.label || `Total de ${average.category}`, average.assessment]
+      .filter(Boolean)
+      .join(' · ');
+    const classBounds = [
+      Number.isFinite(average.class_min)
+        ? `Min. ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(average.class_min)} / 20`
+        : null,
+      Number.isFinite(average.class_max)
+        ? `Max. ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(average.class_max)} / 20`
+        : null,
+    ].filter(Boolean).join(' · ');
     if (average.grade === null || average.grade === undefined) {
-      return `• **${label}** : —`;
+      return `• **${label}** : —${classBounds ? ` · ${classBounds}` : ''}`;
     }
 
     const grade = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(average.grade);
@@ -89,7 +99,7 @@ function buildSubjectNotesEmbed(notes, subject, averages = []) {
     const percentage = average.max_grade
       ? ` (${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format((average.grade / average.max_grade) * 100)} %)`
       : '';
-    return `• **${label}** : ${grade}${maxGrade}${percentage}`;
+    return `• **${label}** : ${grade}${maxGrade}${percentage}${classBounds ? ` · ${classBounds}` : ''}`;
   });
   embed.addFields({
     name: 'Moyennes de classe',
@@ -161,7 +171,7 @@ function formatAverage(grade) {
   return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(grade)} / 20`;
 }
 
-function buildNotesHomeEmbed(modules, averages = [], grades = []) {
+function buildNotesHomeEmbed(modules, averages = [], grades = [], sourceLabel = 'ENT') {
   const moduleResults = modules.map((module) => ({
     module,
     ...getWeightedModuleAverage(module, averages, grades),
@@ -174,7 +184,7 @@ function buildNotesHomeEmbed(modules, averages = [], grades = []) {
   const estimatedModuleCount = availableModules.filter((item) => item.estimatedSubjectCount > 0).length;
 
   const embed = new EmbedBuilder()
-    .setTitle('📚 Tes notes')
+    .setTitle(`📚 Tes notes — ${sourceLabel}`)
     .setColor(0x5865f2)
     .setDescription(
       `Sélectionne un module pour consulter ses matières et leurs notes.${estimatedModuleCount
@@ -186,7 +196,7 @@ function buildNotesHomeEmbed(modules, averages = [], grades = []) {
     {
       name: 'Moyenne générale',
       value: overallAverage === null
-        ? 'En attente de notes de l’ENT.'
+        ? 'Aucune moyenne disponible.'
         : `${estimatedModuleCount ? 'Estimée · ' : ''}${formatAverage(overallAverage)}`,
       inline: false,
     },

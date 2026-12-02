@@ -1,7 +1,9 @@
 const { randomUUID } = require('node:crypto');
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getCredentials, updateStudentState } = require('../services/database');
-const { fetchEntGradeData } = require('../services/entGrades');
+const { moodleModules } = require('../config');
+const entGrades = require('../services/entGrades');
+const moodleGrades = require('../services/moodleGrades');
 const { summarizeNotes } = require('../services/notesService');
 const {
   buildNotesHomeEmbed,
@@ -25,23 +27,39 @@ function pruneNoteSessions() {
   }
 }
 
-function getErrorMessage(error, userId, commandName) {
+function getErrorMessage(error, userId, commandName, source) {
   const status = error?.response?.status;
-  if (status === 401 || error.code === 'ENT_AUTHENTICATION_FAILED') {
-    return '🔐 L’ENT a refusé la connexion. Vérifie ton identifiant `prenom.nom` et ton mot de passe avec `/login`.';
+  const isMoodle = source === 'educisen';
+  const sourceName = isMoodle ? 'Educ’ISEN' : 'ENT';
+  const authenticationError = isMoodle
+    ? error.code === 'MOODLE_AUTHENTICATION_FAILED'
+    : error.code === 'ENT_AUTHENTICATION_FAILED';
+  const formatError = isMoodle
+    ? error.code === 'MOODLE_PAGE_FORMAT_UNEXPECTED'
+    : error.code === 'ENT_PAGE_FORMAT_UNEXPECTED';
+
+  if (status === 401 || authenticationError) {
+    return `🔐 ${sourceName} a refusé la connexion. Vérifie ton identifiant \`prenom.nom\` et ton mot de passe avec \`/login\`.`;
   }
-  if (error.code === 'ENT_PAGE_FORMAT_UNEXPECTED') {
-    console.error(`Format de page ENT inattendu pour /${commandName} (${userId}):`, error.message);
-    return '⚠️ L’ENT a répondu, mais la page des notes ne contient pas les informations attendues.';
+  if (formatError) {
+    console.error(`Format de page ${sourceName} inattendu pour /${commandName} (${userId}):`, error.message);
+    return `⚠️ ${sourceName} a répondu, mais la page des notes ne contient pas les informations attendues.`;
   }
-  if (  status >= 500 || status === 429) {
-    return '⚠️ L’ENT est actuellement inaccessible. Réessaie dans quelques instants.';
+  if (status >= 500 || status === 429) {
+    return `⚠️ ${sourceName} est actuellement inaccessible. Réessaie dans quelques instants.`;
   }
   console.error(`Erreur /${commandName} pour ${userId}:`, error?.message || error);
   return '❌ Une erreur est survenue lors de la récupération de tes notes.';
 }
 
-function buildEntModules(grades = [], averages = []) {
+function buildModules(grades = [], averages = [], source = 'ent') {
+  if (source === 'educisen') {
+    return moodleModules.map((module) => ({
+      name: module.name,
+      subjects: module.subjects.map(({ name, coefficient }) => ({ name, coefficient })),
+    }));
+  }
+
   const subjects = [...new Set([
     ...(grades || []).map((grade) => grade.subject),
     ...(averages || []).map((average) => average.subject),
@@ -56,9 +74,28 @@ function buildEntModules(grades = [], averages = []) {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('notes')
-    .setDescription('Affiche tes notes par matière dans un menu privé'),
+    .setDescription('Affiche tes notes par matière dans un menu privé')
+    .addStringOption((option) =>
+      option
+        .setName('source')
+        .setDescription('Choisis la plateforme où récupérer tes notes')
+        .setRequired(true)
+        .addChoices(
+          { name: 'ENT', value: 'ent' },
+          { name: 'Educ’ISEN', value: 'educisen' }
+        )
+    ),
 
   async execute(interaction) {
+    const source = interaction.options?.getString('source') || 'ent';
+    if (source !== 'ent' && source !== 'educisen') {
+      await interaction.reply({
+        content: 'Choisis une source de notes valide.',
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
     const credentials = getCredentials(interaction.user.id);
     if (!credentials?.isen_username || !credentials?.isen_password_encrypted) {
       await interaction.reply({
@@ -70,34 +107,45 @@ module.exports = {
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
-      const { grades: rawGrades, averages } = await fetchEntGradeData(credentials);
+      const { grades: rawGrades, averages = [] } = source === 'educisen'
+        ? { grades: await moodleGrades.fetchMoodleGrades(credentials), averages: [] }
+        : await entGrades.fetchEntGradeData(credentials);
       const grades = summarizeNotes(rawGrades);
-      updateStudentState(interaction.user.id, {
-        last_known_grades: JSON.stringify(grades),
-      });
+      if (source === 'ent') {
+        updateStudentState(interaction.user.id, {
+          last_known_grades: JSON.stringify(grades),
+        });
+      }
       let sessionId;
-      const entModules = buildEntModules(grades, averages);
+      const modules = buildModules(grades, averages, source);
 
-      if (entModules.length) {
+      if (modules.length) {
         pruneNoteSessions();
         sessionId = randomUUID();
         noteSessions.set(sessionId, {
           ownerId: interaction.user.id,
           grades,
           averages,
-          modules: entModules,
+          modules,
+          source,
+          sourceLabel: source === 'educisen' ? 'Educ’ISEN' : 'ENT',
           expiresAt: Date.now() + NOTE_SESSION_TTL_MS,
         });
       }
 
       await interaction.editReply({
-        embeds: [buildNotesHomeEmbed(entModules, averages, grades)],
+        embeds: [buildNotesHomeEmbed(
+          modules,
+          averages,
+          grades,
+          source === 'educisen' ? 'Educ’ISEN' : 'ENT'
+        )],
         components: sessionId
-          ? buildNotesModuleMenu(entModules, interaction.user.id, sessionId)
+          ? buildNotesModuleMenu(modules, interaction.user.id, sessionId)
           : [],
       });
     } catch (error) {
-      await interaction.editReply(getErrorMessage(error, interaction.user.id, 'notes'));
+      await interaction.editReply(getErrorMessage(error, interaction.user.id, 'notes', source));
     }
   },
 
@@ -196,9 +244,16 @@ module.exports = {
     try {
       const subjectNotes = session.grades.filter((grade) => grade.subject === subject);
       const subjectAverages = session.averages.filter((average) => average.subject === subject);
-      const subjectEmbed = buildSubjectNotesEmbed(subjectNotes, subject, subjectAverages);
+      const subjectEmbed = buildSubjectNotesEmbed(
+        subjectNotes,
+        subject,
+        subjectAverages,
+        session.sourceLabel
+      );
       if (!subjectNotes.length && !subjectAverages.length) {
-        subjectEmbed.setDescription('Aucune note ni moyenne ENT n’est disponible pour cette matière pour le moment.');
+        subjectEmbed.setDescription(
+          `Aucune note ni moyenne disponible pour cette matière dans ${session.sourceLabel} pour le moment.`
+        );
       }
       await interaction.editReply({
         embeds: [subjectEmbed],
@@ -242,7 +297,12 @@ module.exports = {
     if (action === 'notes-back-home') {
       await interaction.editReply({
         content: '',
-        embeds: [buildNotesHomeEmbed(session.modules, session.averages, session.grades)],
+        embeds: [buildNotesHomeEmbed(
+          session.modules,
+          session.averages,
+          session.grades,
+          session.sourceLabel
+        )],
         components: buildNotesModuleMenu(session.modules, ownerId, sessionId),
       });
       return;
